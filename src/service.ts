@@ -23,7 +23,9 @@ type CallSpec = {
   iMeanAll: boolean;
 };
 
-const CALL_USAGE = [
+export const SERVICE_LIST_USAGE = ["usage: ha-axi service list [--domain <d>]"];
+
+export const CALL_USAGE = [
   "usage: ha-axi service call <domain.service> [--entity <id,id,...>] [key=value ...] [--dry-run]",
   "example: ha-axi service call light.turn_on --entity light.kitchen brightness=80",
   'example: ha-axi service call example.set_options --entity switch.example \'options={"mode":"fast"}\'',
@@ -129,7 +131,7 @@ export async function serviceCommand(args: string[], ctx?: GlobalFlags): Promise
   throw new AxiError(
     verb ? `Unknown service command: ${verb}` : "Missing service subcommand",
     "VALIDATION_ERROR",
-    ["usage: ha-axi service list [--domain <d>]", ...CALL_USAGE],
+    [...SERVICE_LIST_USAGE, ...CALL_USAGE],
   );
 }
 type HaDomainEntry = { domain: string; services?: Record<string, HaServiceEntry> };
@@ -150,13 +152,9 @@ async function serviceList(args: string[], ctx?: GlobalFlags): Promise<string> {
       }
       domain = args[i];
     } else if (arg.startsWith("-")) {
-      throw new AxiError(`Unknown flag: ${arg}`, "VALIDATION_ERROR", [
-        "usage: ha-axi service list [--domain <d>]",
-      ]);
+      throw new AxiError(`Unknown flag: ${arg}`, "VALIDATION_ERROR", SERVICE_LIST_USAGE);
     } else {
-      throw new AxiError(`Unexpected argument: ${arg}`, "VALIDATION_ERROR", [
-        "usage: ha-axi service list [--domain <d>]",
-      ]);
+      throw new AxiError(`Unexpected argument: ${arg}`, "VALIDATION_ERROR", SERVICE_LIST_USAGE);
     }
   }
 
@@ -250,10 +248,74 @@ async function serviceCall(args: string[], ctx?: GlobalFlags): Promise<string> {
   const rows: Row[] = changed
     .filter((s): s is { entity_id: string; state: string } => !!s && typeof s === "object")
     .map((s) => ({ id: String(s.entity_id), state: String(s.state) }));
-  let out = encode({ changed: rows.length });
+
+  // An empty response to explicit targets is ambiguous: HA silently no-ops for
+  // missing/unavailable entities. One state read names the cause; bulk calls
+  // and calls that returned rows never pay for it.
+  if (rows.length === 0 && spec.targets.length > 0) {
+    return emptyCallOutcome(ha, spec.targets);
+  }
+
+  // Tier 1: no extra request — `unchanged` records requested targets HA
+  // returned no state row for, knowable from the response we already have.
+  const returned = new Set(rows.map((r) => String(r.id)));
+  const unchanged = spec.targets.filter((id) => !returned.has(id));
+  const header: Row = { changed: rows.length };
+  if (unchanged.length > 0) header.unchanged = unchanged;
+  let out = encode(header);
   if (rows.length > 0) out += `\n---\n${renderList("states", rows)}`;
   const firstId = rows[0]?.id ?? spec.targets[0];
   return `${out}\n${renderHelp(firstId ? [`entity get ${firstId} to verify`] : ["ha-axi entity list to verify"])}\n`;
+}
+
+type HaStateRow = { entity_id: string; state: string };
+
+/**
+ * Tier 2 (empty response with explicit targets): classify every target against
+ * /api/states so a silent no-op is reported as missing/unavailable rather than
+ * as a successful zero-change call.
+ */
+async function emptyCallOutcome(ha: HaClient, targets: string[]): Promise<string> {
+  const raw = await ha.get("/api/states");
+  if (!Array.isArray(raw)) {
+    throw new AxiError("Unexpected /api/states response shape", "UPSTREAM_ERROR", []);
+  }
+  const stateById = new Map<string, string>();
+  for (const s of raw) {
+    if (s && typeof s === "object" && typeof (s as HaStateRow).entity_id === "string") {
+      stateById.set((s as HaStateRow).entity_id, String((s as HaStateRow).state));
+    }
+  }
+
+  const missing: string[] = [];
+  const unavailable: string[] = [];
+  const present: Row[] = [];
+  for (const id of targets) {
+    const state = stateById.get(id);
+    if (state === undefined) missing.push(id);
+    else if (state === "unavailable" || state === "unknown") unavailable.push(id);
+    else present.push({ id, state });
+  }
+
+  const header: Row = { changed: 0 };
+  if (missing.length > 0) header.missing = missing;
+  if (unavailable.length > 0) header.unavailable = unavailable;
+
+  let help: string[];
+  if (missing.length + unavailable.length > 0) {
+    help =
+      targets.length === 1
+        ? [`${targets[0]} is missing or unavailable; HA returned no changed states for it`]
+        : ["targets missing or unavailable; HA returned no changed states"];
+  } else {
+    // Every target is present and healthy; HA genuinely reported no change.
+    header.note = "HA reported no state change";
+    help = [`entity get ${targets[0]} to verify`];
+  }
+
+  let out = encode(header);
+  if (present.length > 0) out += `\n---\n${renderList("targets", present)}`;
+  return `${out}\n${renderHelp(help)}\n`;
 }
 
 /** Returns the refusal reason for a non-concrete target, or null when concrete. */

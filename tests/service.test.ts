@@ -54,6 +54,11 @@ function secondDoc(stdout: string): Record<string, unknown> {
   return decode(toonPart(stdout.split("---\n")[1] ?? "").trim()) as Record<string, unknown>;
 }
 
+/** Decode the leading TOON document even when a `---` list follows it. */
+function headDoc(stdout: string): Record<string, unknown> {
+  return decode(toonPart(stdout.split("---\n")[0]).trim()) as Record<string, unknown>;
+}
+
 describe("service list", () => {
   it("lists rows with curated idempotency metadata", async () => {
     const fake = await fakeWithServices();
@@ -269,6 +274,125 @@ describe("happy-path service call", () => {
       expect(res.status).toBe(0);
       const post = fake.hits.find((h) => h.method === "POST");
       expect(post?.body).toEqual({ entity_id: ["light.desk"] });
+    } finally {
+      await fake.close();
+    }
+  });
+});
+
+describe("service call outcome honesty", () => {
+  /** Fake HA whose service call returns no states (silent no-op) and whose
+   * /api/states exposes exactly the given entities. */
+  async function fakeEmptyCall(states: unknown): Promise<FakeHa> {
+    return startFakeHa({
+      "/api/services/light/turn_on": () => [],
+      "/api/states": states,
+    });
+  }
+
+  it("classifies an unavailable target when HA returns no changed states", async () => {
+    const fake = await fakeEmptyCall([{ entity_id: "light.example", state: "unavailable" }]);
+    try {
+      const res = await runCli(["service", "call", "light.turn_on", "--entity", "light.example"], {
+        env: { ...ENV, HASS_URL: fake.url },
+      });
+      expect(res.status).toBe(0);
+      const doc = headDoc(res.stdout) as { changed: number; unavailable: string[] };
+      expect(doc.changed).toBe(0);
+      expect(doc.unavailable).toEqual(["light.example"]);
+      expect(res.stdout).toContain(
+        "light.example is missing or unavailable; HA returned no changed states for it",
+      );
+      expect(hitCount(fake, "POST", "/api/services/light/turn_on")).toBe(1);
+      expect(hitCount(fake, "GET", "/api/states")).toBe(1);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("reports a genuine no-change note for a healthy target", async () => {
+    const fake = await fakeEmptyCall([{ entity_id: "light.example", state: "off" }]);
+    try {
+      const res = await runCli(["service", "call", "light.turn_on", "--entity", "light.example"], {
+        env: { ...ENV, HASS_URL: fake.url },
+      });
+      expect(res.status).toBe(0);
+      const doc = headDoc(res.stdout) as { changed: number; note: string };
+      expect(doc.changed).toBe(0);
+      expect(doc.note).toBe("HA reported no state change");
+      expect(doc).not.toHaveProperty("missing");
+      expect(doc).not.toHaveProperty("unavailable");
+      expect(res.stdout).toContain("entity get light.example to verify");
+      const targets = secondDoc(res.stdout) as { targets: Array<{ id: string; state: string }> };
+      expect(targets.targets).toEqual([{ id: "light.example", state: "off" }]);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("classifies a target absent from /api/states as missing", async () => {
+    const fake = await fakeEmptyCall([]);
+    try {
+      const res = await runCli(["service", "call", "light.turn_on", "--entity", "light.example"], {
+        env: { ...ENV, HASS_URL: fake.url },
+      });
+      expect(res.status).toBe(0);
+      const doc = headDoc(res.stdout) as { changed: number; missing: string[] };
+      expect(doc.changed).toBe(0);
+      expect(doc.missing).toEqual(["light.example"]);
+      expect(res.stdout).toContain("light.example is missing or unavailable");
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("lists only the absent target under unchanged, with no extra request", async () => {
+    const fake = await startFakeHa({
+      "/api/services/light/turn_on": () => [{ entity_id: "light.kitchen", state: "on" }],
+      "/api/states": [{ entity_id: "light.hallway", state: "on" }],
+    });
+    try {
+      const res = await runCli(
+        ["service", "call", "light.turn_on", "--entity", "light.kitchen,light.hallway"],
+        { env: { ...ENV, HASS_URL: fake.url } },
+      );
+      expect(res.status).toBe(0);
+      const doc = headDoc(res.stdout) as { changed: number; unchanged: string[] };
+      expect(doc.changed).toBe(1);
+      expect(doc.unchanged).toEqual(["light.hallway"]);
+      expect(hitCount(fake, "GET", "/api/states")).toBe(0);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("classifies an entity_id data-key target the same way", async () => {
+    const fake = await fakeEmptyCall([{ entity_id: "light.example", state: "unavailable" }]);
+    try {
+      const res = await runCli(["service", "call", "light.turn_on", "entity_id=light.example"], {
+        env: { ...ENV, HASS_URL: fake.url },
+      });
+      expect(res.status).toBe(0);
+      const doc = headDoc(res.stdout) as { unavailable: string[] };
+      expect(doc.unavailable).toEqual(["light.example"]);
+      expect(hitCount(fake, "GET", "/api/states")).toBe(1);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("keeps bulk calls request-free and output-stable on an empty response", async () => {
+    const fake = await fakeEmptyCall([{ entity_id: "light.example", state: "on" }]);
+    try {
+      const res = await runCli(["service", "call", "light.turn_on", "--all", "--i-mean-all"], {
+        env: { ...ENV, HASS_URL: fake.url },
+      });
+      expect(res.status).toBe(0);
+      expect(headDoc(res.stdout)).toEqual({ changed: 0 });
+      expect(res.stdout).toContain("ha-axi entity list to verify");
+      expect(res.stdout).not.toContain("unchanged");
+      expect(hitCount(fake, "POST", "/api/services/light/turn_on")).toBe(1);
+      expect(hitCount(fake, "GET", "/api/states")).toBe(0);
     } finally {
       await fake.close();
     }

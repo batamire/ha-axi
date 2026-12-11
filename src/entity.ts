@@ -26,9 +26,14 @@ type EntityFlags = {
 const BOOL_FLAGS: Record<string, boolean> = { "--all": true, "--counts": true, "--full": true };
 const VALUE_FLAGS: Record<string, boolean> = { "--domain": true, "--area": true, "--query": true };
 
-const LIST_USAGE = [
+export const LIST_USAGE = [
   "usage: ha-axi entity list [--all] [--counts] [--full] [--domain <d>] [--area <name>] [--query <text>]",
   "usage: ha-axi entity get <id> [--full]",
+];
+
+export const GET_USAGE = [
+  "usage: ha-axi entity get <id> [--full]",
+  "example: ha-axi entity get light.kitchen",
 ];
 
 /** Parse `entity list` flags (spaced and `=` forms; booleans take no value). */
@@ -304,23 +309,15 @@ async function entityGet(args: string[], ctx?: GlobalFlags): Promise<string> {
       continue;
     }
     if (arg.startsWith("-")) {
-      throw new AxiError(`Unknown flag: ${arg}`, "VALIDATION_ERROR", [
-        "usage: ha-axi entity get <id> [--full]",
-        "example: ha-axi entity get light.kitchen",
-      ]);
+      throw new AxiError(`Unknown flag: ${arg}`, "VALIDATION_ERROR", GET_USAGE);
     }
     positional.push(arg);
   }
   if (positional.length === 0) {
-    throw new AxiError("Missing entity id", "VALIDATION_ERROR", [
-      "usage: ha-axi entity get <id> [--full]",
-      "example: ha-axi entity get light.kitchen",
-    ]);
+    throw new AxiError("Missing entity id", "VALIDATION_ERROR", GET_USAGE);
   }
   if (positional.length > 1) {
-    throw new AxiError(`Unexpected argument: ${positional[1]}`, "VALIDATION_ERROR", [
-      "usage: ha-axi entity get <id> [--full]",
-    ]);
+    throw new AxiError(`Unexpected argument: ${positional[1]}`, "VALIDATION_ERROR", GET_USAGE);
   }
   const id = positional[0];
 
