@@ -17,7 +17,6 @@ export const SETUP_HELP = encode({
   },
   flags: {
     "--check": "Verify installed hooks vs expected (report OK or DRIFT)",
-    "--help": "Show help",
   },
   examples: ["ha-axi setup hooks", "ha-axi setup hooks --check"],
   global_flags: {
