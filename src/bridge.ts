@@ -21,15 +21,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const AREA_GET_ENTITY_PREVIEW = 8;
 const PERIODS: Record<string, true> = { hour: true, day: true, month: true };
 
-const AREA_USAGE = [
+export const AREA_USAGE = [
   "usage: ha-axi area <list | get <id-or-name>>",
   "example: ha-axi area get kitchen",
 ];
-const DEVICE_USAGE = [
+export const DEVICE_USAGE = [
   "usage: ha-axi device list [--area <id-or-name>]",
   "example: ha-axi device list --area Kitchen",
 ];
-const STATISTICS_USAGE = [
+export const STATISTICS_USAGE = [
   "usage: ha-axi statistics ids",
   "       ha-axi statistics get <id...> [--start <ISO>] [--period hour|day|month] [--full]",
   "example: ha-axi statistics get sensor.kitchen_temperature --period day",

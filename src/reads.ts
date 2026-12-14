@@ -13,15 +13,15 @@ import { relTime, renderHelp, renderList, truncate, type Row } from "./toon.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const TEMPLATE_USAGE = [
+export const TEMPLATE_USAGE = [
   'usage: ha-axi template render "<template>" [--full]',
   'example: ha-axi template render "{{ states(\'light.kitchen\') }}"',
 ];
-const HISTORY_USAGE = [
+export const HISTORY_USAGE = [
   "usage: ha-axi history get <entity_id...> [--start <ISO>] [--end <ISO>] [--full]",
   "example: ha-axi history get light.kitchen sensor.bench",
 ];
-const LOGBOOK_USAGE = [
+export const LOGBOOK_USAGE = [
   "usage: ha-axi logbook get [<entity_id>] [--start <ISO>] [--end <ISO>] [--full]",
   "example: ha-axi logbook get light.kitchen",
 ];

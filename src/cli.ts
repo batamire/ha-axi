@@ -10,24 +10,11 @@ import { templateCommand, historyCommand, logbookCommand } from "./reads.js";
 import { areaCommand, deviceCommand, statisticsCommand } from "./bridge.js";
 import { buildDashboard } from "./dashboard.js";
 import { setupCommand } from "./setup.js";
+import { COMMAND_HELP, COMMAND_SUMMARY } from "./help.js";
+
+export { COMMAND_SUMMARY } from "./help.js";
 
 export const DESCRIPTION = "Agent control for Home Assistant without an MCP server";
-
-// Commands are advertised up front so agents can discover the surface.
-// Single source of truth for the advertised command surface; src/skill.ts
-// derives the SKILL.md command table from this map.
-export const COMMAND_SUMMARY: Record<string, string> = {
-  ping: "Liveness + auth probe (`{ok, profile, version, latency_ms}`)",
-  entity: "List and inspect entities (`list`, `get`)",
-  service: "List services; call them behind safety gates (`list`, `call`)",
-  template: "Render a Jinja2 template server-side (`render`)",
-  history: "State timelines per entity (`get`)",
-  logbook: "Human-readable event stream (`get`)",
-  area: "Area registry reads over the WS bridge (`list`, `get`)",
-  device: "Device registry reads over the WS bridge (`list`)",
-  statistics: "Recorder statistic discovery + summaries (`ids`, `get`)",
-  setup: "Install ambient SessionStart hooks for Claude/Codex/OpenCode (`hooks`)",
-};
 
 export const TOP_HELP = encode({
   usage: "ha-axi <command> [args] [flags]",
@@ -38,7 +25,7 @@ export const TOP_HELP = encode({
     "--url": "Override Home Assistant URL (wins over HASS_URLS and profiles)",
     "--token": "Override long-lived access token",
     "--verbose": "Trace candidate URL selection on stderr",
-    "--help": "Show help for a command",
+    "--help, -h": "Show help for a command",
     "--version": "Show version",
   },
   examples: ["ha-axi ping", "ha-axi -p bench ping", "ha-axi entity list"],
@@ -46,6 +33,11 @@ export const TOP_HELP = encode({
 
 
 export type ParsedArgs = { flags: GlobalFlags; rest: string[] };
+
+/** `-h` is the same help request as `--help`, wherever it appears. */
+export function normalizeHelpArgv(argv: string[]): string[] {
+  return argv.map((arg) => (arg === "-h" ? "--help" : arg));
+}
 
 /** Split global flags (--profile/-p/--url/--token, both spaced and = forms). */
 export function parseGlobalFlags(args: string[]): ParsedArgs {
@@ -149,6 +141,7 @@ export async function main(): Promise<void> {
     await runAxiCli<GlobalFlags | undefined>({
       description: DESCRIPTION,
       version: VERSION,
+      argv: normalizeHelpArgv(process.argv.slice(2)),
       topLevelHelp: `${TOP_HELP}\n`,
       commands: {
         ping: withStrippedFlags(pingCommand),
@@ -163,7 +156,7 @@ export async function main(): Promise<void> {
         setup: withStrippedFlags(setupCommand),
       },
       home: async (_args, ctx?: GlobalFlags) => buildDashboard(ctx ?? {}),
-      getCommandHelp: () => null,
+      getCommandHelp: (command) => COMMAND_HELP[command] ?? null,
       formatError,
       resolveContext: ({ args }) => parseGlobalFlags(args).flags,
     });

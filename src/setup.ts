@@ -17,9 +17,16 @@ export const SETUP_HELP = encode({
   },
   flags: {
     "--check": "Verify installed hooks vs expected (report OK or DRIFT)",
-    "--help": "Show help",
   },
   examples: ["ha-axi setup hooks", "ha-axi setup hooks --check"],
+  global_flags: {
+    "--profile, -p": "Named connection profile from the config file",
+    "--url": "Override Home Assistant URL (wins over HASS_URLS and profiles)",
+    "--token": "Override long-lived access token",
+    "--verbose": "Trace candidate URL selection on stderr",
+    "--help, -h": "Show help for a command and exit",
+    "--version": "Show version (top level only)",
+  },
 });
 
 const MARKER = "ha-axi";
@@ -232,7 +239,7 @@ function installHooks(): string {
 }
 
 export async function setupCommand(args: string[]): Promise<string> {
-  if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
+  if (args.length === 0) {
     return SETUP_HELP;
   }
   const sub = args[0];
