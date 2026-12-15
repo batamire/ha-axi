@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/batamire/ha-axi/compare/v0.3.0...v0.4.0) (2026-12-15)
+
+
+### Features
+
+* per-command help and honest service-call outcomes ([#28](https://github.com/batamire/ha-axi/issues/28)) ([68b71fa](https://github.com/batamire/ha-axi/commit/68b71fa7211ccd998872e6be86730a4d31bea02c))
+
+
+### Bug Fixes
+
+* **skill:** defer guidance to the CLI instead of duplicating it ([#27](https://github.com/batamire/ha-axi/issues/27)) ([cffe00c](https://github.com/batamire/ha-axi/commit/cffe00cc5028da8843e25b24667265e207a3c310))
+
 ## [0.3.0](https://github.com/batamire/ha-axi/compare/v0.2.0...v0.3.0) (2026-09-22)
 
 
