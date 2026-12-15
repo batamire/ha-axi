@@ -8,8 +8,8 @@ import { AREA_USAGE, DEVICE_USAGE, STATISTICS_USAGE } from "./bridge.js";
 import { SETUP_HELP } from "./setup.js";
 
 // Commands are advertised up front so agents can discover the surface.
-// Single source of truth for the advertised command surface; src/skill.ts
-// derives the SKILL.md command table from this map.
+// Single source of truth for the command surface; SKILL.md is a pointer to the
+// CLI help rather than a copy of this map.
 export const COMMAND_SUMMARY: Record<string, string> = {
   ping: "Liveness + auth probe (`{ok, profile, version, latency_ms}`)",
   entity: "List and inspect entities (`list`, `get`)",
